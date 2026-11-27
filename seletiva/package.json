@@ -1,0 +1,1 @@
+{"name":"yoka-seletiva","version":"1.0.0","private":true,"type":"module","scripts":{"test":"node --test validate.test.mjs"},"devDependencies":{"firebase-tools":"15.33.0","firebase":"11.10.0","@firebase/rules-unit-testing":"4.0.1","google-auth-library":"9.15.1"}}

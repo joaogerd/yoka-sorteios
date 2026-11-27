@@ -1,0 +1,4 @@
+node_modules/
+generated.rules
+.firebase/
+*.log

@@ -1,0 +1,20 @@
+match /seletiva2027/{id} {
+  function valid() {
+    let d = request.resource.data;
+    return d.keys().hasAll(['name','cpf','address','birthYear','category','position','dominantFoot','guardianName','guardianPhone','guardianConsent','season','status','consentVersion','createdAt','submittedBy'])
+      && d.keys().hasOnly(['name','cpf','address','birthYear','category','position','dominantFoot','guardianName','guardianPhone','guardianConsent','season','status','consentVersion','createdAt','submittedBy'])
+      && d.name is string && d.name.size() >= 3 && d.name.size() <= 120
+      && d.cpf is string && d.cpf.matches('^[0-9]{11}$')
+      && d.address is string && d.address.size() >= 8 && d.address.size() <= 250
+      && ((d.birthYear in [2016,2017] && d.category == 'SUB11') || (d.birthYear in [2014,2015] && d.category == 'SUB13'))
+      && d.position in ['GOLEIRO','ALA_DIREITO','ALA_ESQUERDO','FIXO','PIVO']
+      && d.dominantFoot in ['DIREITO','ESQUERDO','AMBOS']
+      && d.guardianName is string && d.guardianName.size() >= 3 && d.guardianName.size() <= 120
+      && d.guardianPhone is string && d.guardianPhone.matches('^[1-9][0-9]{9,10}$')
+      && d.guardianConsent == true && d.season == 2027 && d.status == 'PENDING'
+      && d.consentVersion == '2027-v1' && d.createdAt == request.time
+      && d.submittedBy == request.auth.uid;
+  }
+  allow create: if request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous' && valid();
+  allow read, update, delete: if false;
+}

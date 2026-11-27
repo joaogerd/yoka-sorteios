@@ -1,0 +1,63 @@
+name: Publicar Yoka Seletiva 2027
+on:
+  push:
+    branches: [feature/yoka-seletiva-2027]
+    paths: ['seletiva/**', '.github/workflows/yoka-seletiva-deploy.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: yoka-seletiva-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: seletiva
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21'}
+      - name: Testar validação
+        run: npm test
+      - name: Instalar ferramentas
+        run: npm install --no-package-lock
+      - name: Autenticar com credencial existente
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_YOKA_TRANSPORTE }}
+        run: |
+          set -euo pipefail
+          test -n "$FIREBASE_SERVICE_ACCOUNT"
+          umask 077
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/seletiva-credentials.json"
+          node -e 'const c=require(process.argv[1]);if(c.project_id!=="yoka-transporte")throw Error("Projeto inesperado")' "$RUNNER_TEMP/seletiva-credentials.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/seletiva-credentials.json" >> "$GITHUB_ENV"
+      - name: Verificar regras reais sem modificar
+        run: node prepare-rules.mjs
+      - name: Testar regras no emulador isolado
+        run: npx firebase emulators:exec --only firestore --project demo-yoka-seletiva "node --test rules.test.mjs"
+      - name: Criar somente o site independente
+        run: |
+          set -euo pipefail
+          npx firebase hosting:sites:list --project yoka-transporte --json > "$RUNNER_TEMP/sites.json"
+          if ! node -e 'const x=require(process.argv[1]);function find(v){if(typeof v==="string")return v==="projects/yoka-transporte/sites/yoka-seletiva"||v==="https://yoka-seletiva.web.app"||v==="yoka-seletiva";if(v&&typeof v==="object")return Object.values(v).some(find);return false}process.exit(find(x)?0:1)' "$RUNNER_TEMP/sites.json"; then
+            npx firebase hosting:sites:create yoka-seletiva --project yoka-transporte --non-interactive
+          fi
+      - name: Integrar somente regras verificadas
+        run: |
+          node prepare-rules.mjs
+          npx firebase deploy --only firestore:rules --project yoka-transporte --non-interactive
+      - name: Publicar somente o novo Hosting
+        run: |
+          node -e 'const x=require("./firebase.json");if(x.hosting.site!=="yoka-seletiva"||x.hosting.public!=="public")throw Error("Destino inválido")'
+          npx firebase deploy --only hosting --project yoka-transporte --non-interactive
+      - name: Verificar página e projeto publicado
+        run: |
+          curl --fail --retry 4 --retry-delay 5 -sS https://yoka-seletiva.web.app/ -o "$RUNNER_TEMP/page.html"
+          grep -q 'Seletiva 2027' "$RUNNER_TEMP/page.html"
+          curl --fail -sS https://yoka-seletiva.web.app/__/firebase/init.json -o "$RUNNER_TEMP/site-config.json"
+          node -e 'const x=require(process.argv[1]);if(x.projectId!=="yoka-transporte")throw Error("Projeto publicado inesperado")' "$RUNNER_TEMP/site-config.json"
